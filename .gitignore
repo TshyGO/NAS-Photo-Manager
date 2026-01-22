@@ -1,0 +1,29 @@
+# 环境变量文件 (包含敏感信息)
+.env
+.env.local
+.env.*.local
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# 虚拟环境
+venv/
+ENV/
+.venv/
+
+# IDE 配置
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 日志文件
+*.log
+log.txt
+
+# 运行时生成的数据文件
+data.json
+thumbnails/

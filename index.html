@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PeterYan Photography</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=M+PLUS+Rounded+1c:wght@700&display=swap" rel="stylesheet">
+
+    <style>
+        body { 
+            overflow: hidden; 
+            font-family: 'Inter', sans-serif; 
+            transition: background-color 0.3s ease;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior: none;
+            background-color: #0f0f11;
+        }
+        .font-logo { font-family: 'Cinzel', serif; }
+        .font-serif { font-family: 'Playfair Display', serif; }
+        .font-rounded { font-family: 'M PLUS Rounded 1c', sans-serif; } 
+        
+        /* Custom Scrollbar */
+        .scroll-area::-webkit-scrollbar { width: 4px; height: 4px; }
+        .scroll-area::-webkit-scrollbar-track { background: transparent; }
+        .scroll-area::-webkit-scrollbar-thumb { background: rgba(150, 150, 150, 0.3); border-radius: 2px; }
+        
+        /* 胖虎震动特效 */
+        @keyframes angry-shake {
+            0%, 100% { transform: translate(-50%, -50%) rotate(0deg); }
+            25% { transform: translate(calc(-50% - 5px), calc(-50% - 5px)) rotate(-5deg); }
+            50% { transform: translate(calc(-50% + 5px), calc(-50% + 5px)) rotate(5deg); }
+            75% { transform: translate(calc(-50% - 5px), calc(-50% + 5px)) rotate(-5deg); }
+        }
+        .animate-angry {
+            animation: angry-shake 0.4s ease-in-out;
+        }
+
+        /* 桌面端侧边栏极致性能优化 */
+        .desktop-sidebar-container {
+            transition: width 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+            will-change: width;
+            contain: layout style;
+        }
+        
+        /* 强制 GPU 加速 */
+        .gpu-layer {
+            transform: translateZ(0);
+            backface-visibility: hidden;
+        }
+
+        /* 图片加载状态 */
+        .img-placeholder {
+            transition: opacity 0.4s ease-out;
+        }
+        .img-loaded {
+            opacity: 1;
+        }
+        .img-loading {
+            opacity: 0;
+        }
+        
+        /* Gemini 专属流光动画 */
+        @keyframes shine {
+            0% { background-position: 200% center; }
+            100% { background-position: -200% center; }
+        }
+        .gemini-text-gradient {
+            background: linear-gradient(to right, #60a5fa, #c084fc, #60a5fa);
+            background-size: 200% auto;
+            color: transparent;
+            -webkit-background-clip: text;
+            background-clip: text;
+            animation: shine 5s linear infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useCallback, useRef } = React;
+        const { motion, AnimatePresence, useScroll, useTransform, useMotionValue, useSpring } = window.Motion;
+
+        // --- Themes ---
+        const THEMES = {
+            dark: {
+                id: 'dark',
+                name: 'Dark',
+                bg: 'bg-[#0f0f11]',
+                text: 'text-gray-200',
+                textMuted: 'text-gray-500',
+                border: 'border-white/10',
+                glass: 'bg-[#1a1a1d]',
+                desktopGlass: 'md:bg-[#1a1a1d] md:border-r md:border-white/5', 
+                glassPanel: 'bg-[#1a1a1d] border border-white/10',
+                accentBg: 'bg-white text-black',
+                highlight: 'text-blue-400',
+                logoColor: 'text-white',
+                fontTitle: 'font-logo',
+                mobileHeader: 'bg-[#0f0f11] border-b border-white/10'
+            },
+            gemini: {
+                id: 'gemini',
+                name: 'Gemini',
+                // 🔥 核心修改：使用径向渐变模拟深空星云，而非简单的白色
+                bg: 'bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-indigo-950/40 via-[#0f0f11] to-[#050505]',
+                text: 'text-blue-50', // 冰蓝白文字，更有科技感
+                textMuted: 'text-indigo-200/50',
+                border: 'border-indigo-500/20', // 淡淡的紫色边框
+                glass: 'bg-black/20 backdrop-blur-xl', // 更加通透的玻璃
+                desktopGlass: 'md:bg-transparent md:backdrop-blur-none md:border-r md:border-indigo-500/20', // 侧边栏全透明，透出背景
+                glassPanel: 'bg-[#1a1a1d]/80 backdrop-blur-2xl border border-indigo-400/20 shadow-[0_0_30px_-10px_rgba(99,102,241,0.3)]', // 灯箱发光
+                accentBg: 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-indigo-500/30',
+                highlight: 'text-indigo-400',
+                logoColor: 'gemini-text-gradient font-bold', // 使用自定义动画类
+                fontTitle: 'font-sans tracking-tight',
+                mobileHeader: 'bg-[#0f0f11]/90 border-b border-indigo-500/20 backdrop-blur-md'
+            },
+            doraemon: {
+                id: 'doraemon',
+                name: 'Doraemon',
+                bg: 'bg-[#E0F3F9]',
+                text: 'text-[#0096D6]',
+                textMuted: 'text-[#73aecd]',
+                border: 'border-[#0096D6]/20',
+                glass: 'bg-[#f0f9fc]',
+                desktopGlass: 'md:bg-white/90 md:backdrop-blur-md',
+                glassPanel: 'bg-white border-4 border-[#0096D6] shadow-xl',
+                accentBg: 'bg-[#E72D3D] text-white',
+                highlight: 'text-[#E72D3D]',
+                logoColor: 'text-[#0096D6]',
+                fontTitle: 'font-rounded',
+                mobileHeader: 'bg-[#E0F3F9] border-b border-[#0096D6]/20'
+            },
+            vangogh: {
+                id: 'vangogh',
+                name: 'Van Gogh',
+                bg: 'bg-[#0b1026] vangogh-bg', 
+                text: 'text-yellow-50',
+                textMuted: 'text-slate-400',
+                border: 'border-yellow-500/20',
+                glass: 'bg-[#0f172a]',
+                desktopGlass: 'md:bg-[#0f172a]/95 md:backdrop-blur-md',
+                glassPanel: 'bg-[#0f172a] border border-yellow-500/20',
+                accentBg: 'bg-yellow-500 text-black',
+                highlight: 'text-yellow-300',
+                fontTitle: 'font-serif',
+                logoColor: 'text-yellow-100',
+                mobileHeader: 'bg-[#0b1026] border-b border-yellow-500/20'
+            }
+        };
+
+        const Icon = ({ path, size = 18, className, fill = "none" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {path}
+            </svg>
+        );
+        
+        const Icons = {
+            Menu: <path d="M3 12h18M3 6h18M3 18h18"/>,
+            Grid: <path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM14 14h7v7H3z"/>,
+            Map: <React.Fragment><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></React.Fragment>,
+            Calendar: <React.Fragment><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></React.Fragment>,
+            Tag: <React.Fragment><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></React.Fragment>,
+            ChevronDown: <path d="m6 9 6 6 6-6"/>,
+            ChevronRight: <path d="m9 18 6-6-6-6"/>,
+            ChevronLeft: <path d="m15 18-6-6 6-6"/>,
+            Search: <React.Fragment><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></React.Fragment>,
+            X: <React.Fragment><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></React.Fragment>,
+            Heart: <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>,
+            Download: <React.Fragment><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></React.Fragment>,
+            MessageCircle: <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>,
+            Send: <React.Fragment><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></React.Fragment>,
+            Camera: <React.Fragment><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></React.Fragment>,
+            Palette: <React.Fragment><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></React.Fragment>,
+            Sparkles: <React.Fragment><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M9 3v4"/><path d="M3 5h4"/><path d="M3 9h4"/></React.Fragment>,
+            Reply: <React.Fragment><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></React.Fragment>,
+            Trash: <React.Fragment><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></React.Fragment>
+        };
+
+        const DoraemonBell = () => (
+            <div className="w-8 h-8 rounded-full bg-[#f8c625] border-2 border-black relative flex justify-center items-center shadow-md dora-bell cursor-pointer transform hover:scale-110 transition-transform">
+                <div className="w-8 h-[2px] bg-black absolute top-[6px]"></div>
+                <div className="w-[6px] h-[6px] rounded-full bg-black mt-1"></div>
+                <div className="w-[2px] h-[8px] bg-black absolute bottom-0"></div>
+            </div>
+        );
+
+        // --- SidebarGroup ---
+        const SidebarGroup = ({ title, icon, items, activeItem, onItemClick, isOpen, toggleOpen, theme }) => (
+            <div className="mb-4">
+                <div 
+                    className={`flex items-center justify-between px-4 py-3 text-[10px] font-bold uppercase tracking-[0.2em] cursor-pointer transition-colors ${theme.textMuted} hover:${theme.text}`}
+                    onClick={toggleOpen}
+                >
+                    <div className="flex items-center gap-2">
+                        <Icon path={icon} size={14} /> {title}
+                    </div>
+                    <Icon path={isOpen ? Icons.ChevronDown : Icons.ChevronRight} size={14} />
+                </div>
+                <AnimatePresence initial={false}>
+                    {isOpen && (
+                        <motion.div 
+                            initial={{ height: 0, opacity: 0 }} 
+                            animate={{ height: "auto", opacity: 1 }} 
+                            exit={{ height: 0, opacity: 0 }}
+                            className="overflow-hidden"
+                        >
+                            <div className="space-y-1 mt-1 px-4 pb-2">
+                                {items.map(item => (
+                                    <button
+                                        key={item}
+                                        onClick={() => onItemClick(item)}
+                                        className={`w-full text-left px-3 py-2.5 md:py-1.5 rounded text-sm transition-all border-l-2 ${
+                                            activeItem === item 
+                                            ? `${theme.highlight} border-current pl-4 font-medium bg-white/5` 
+                                            : `border-transparent ${theme.textMuted} hover:${theme.text} hover:pl-4`
+                                        }`}
+                                    >
+                                        {item}
+                                    </button>
+                                ))}
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+            </div>
+        );
+
+        // PhotoCard Updated: Use Thumbnail
+        const PhotoCard = ({ photo, theme, onClick }) => {
+            const [isLoaded, setIsLoaded] = useState(false);
+            const imgRef = useRef(null);
+            
+            // Use thumbnail if available, fallback to original
+            const displaySrc = photo.thumbnail || photo.url;
+            
+            useEffect(() => {
+                if (imgRef.current && imgRef.current.complete) {
+                    setIsLoaded(true);
+                }
+            }, [displaySrc]);
+
+            return (
+                <div
+                    onClick={() => onClick(photo)}
+                    className={`group relative aspect-[3/4] rounded-md overflow-hidden cursor-zoom-in ${theme.border} border shadow-md bg-black/5 gpu-layer`}
+                >
+                    <img 
+                        ref={imgRef}
+                        src={displaySrc}
+                        alt={photo.title}
+                        onLoad={() => setIsLoaded(true)}
+                        className={`absolute inset-0 w-full h-full object-cover img-placeholder ${isLoaded ? 'img-loaded' : 'img-loading'} md:group-hover:scale-110 transition-transform duration-500`} 
+                        loading="lazy" 
+                    />
+                    
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-6">
+                        <div className="transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
+                            <h3 className="font-serif text-white text-lg tracking-wide">{photo.title}</h3>
+                            <p className="text-[10px] text-white/80 uppercase tracking-widest mt-1">{photo.location}</p>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Interaction Panel (UPDATED for IP Fix + EXIF Display) ---
+        const InteractionPanel = ({ photo, theme, isMobile = false }) => {
+            const [liked, setLiked] = useState(false); 
+            const [likesCount, setLikesCount] = useState(photo.likes || 0);
+            const [comments, setComments] = useState(photo.comments || []);
+            const [inputValue, setInputValue] = useState("");
+            const [replyTargetId, setReplyTargetId] = useState(null);
+            
+            // 🔥 新增：前端获取真实公网 IP
+            const [clientIP, setClientIP] = useState(null);
+
+            useEffect(() => {
+                setLikesCount(photo.likes || 0);
+                setComments(photo.comments || []);
+                setLiked(false);
+                setReplyTargetId(null);
+            }, [photo]);
+
+            // 🔥 新增：组件加载时悄悄获取用户真实 IP
+            useEffect(() => {
+                if (!clientIP) {
+                    fetch('https://api.ipify.org?format=json')
+                        .then(res => res.json())
+                        .then(data => {
+                            console.log("Got public IP:", data.ip);
+                            setClientIP(data.ip);
+                        })
+                        .catch(err => console.log("IP fetch failed (will fallback to backend):", err));
+                }
+            }, []);
+
+            const handleLike = () => {
+                if (liked) return;
+                setLiked(true);
+                setLikesCount(prev => prev + 1);
+                fetch('/api/like', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: photo.url })
+                }).catch(err => {
+                    console.error("Like failed", err);
+                    setLiked(false);
+                    setLikesCount(prev => prev - 1);
+                });
+            };
+
+            const handleSend = () => {
+                if (!inputValue.trim()) return;
+                
+                const payload = { 
+                    url: photo.url, 
+                    text: inputValue, 
+                    parent_id: replyTargetId,
+                    // 🔥 将前端获取到的 IP 传给后端
+                    client_ip_override: clientIP 
+                };
+
+                fetch('/api/comment', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success' && data.comment) {
+                        const myIds = JSON.parse(localStorage.getItem('myComments') || '[]');
+                        myIds.push(data.comment.id);
+                        localStorage.setItem('myComments', JSON.stringify(myIds));
+
+                        if (replyTargetId) {
+                             const updatedComments = comments.map(c => {
+                                 if (c.id === replyTargetId) {
+                                     return { ...c, replies: [...(c.replies || []), data.comment] };
+                                 }
+                                 if (c.replies) {
+                                     return c;
+                                 }
+                                 return c;
+                             });
+                             setComments(updatedComments);
+                        } else {
+                            setComments([ ...comments, data.comment ]);
+                        }
+                    }
+                });
+                
+                setInputValue("");
+                setReplyTargetId(null);
+            };
+
+            const handleDelete = (commentId) => {
+                if (!confirm("确认删除这条评论吗？")) return;
+                
+                fetch('/api/comment/delete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: photo.url, comment_id: commentId })
+                }).then(res => res.json()).then(data => {
+                    if (data.status === 'success') {
+                         const removeComment = (list) => {
+                             return list.filter(c => {
+                                 if (c.id === commentId) return false;
+                                 if (c.replies) c.replies = removeComment(c.replies);
+                                 return true;
+                             });
+                         };
+                         setComments(removeComment(comments));
+                    } else {
+                        alert("删除失败: " + data.message);
+                    }
+                });
+            };
+
+            const handleDownload = (e) => {
+                e.stopPropagation();
+                const link = document.createElement('a');
+                link.href = photo.url; 
+                link.download = photo.title || 'photo';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+
+            const myCommentIds = useMemo(() => JSON.parse(localStorage.getItem('myComments') || '[]'), [comments]);
+
+            const CommentItem = ({ c, isReply = false }) => (
+                <div className={`flex gap-3 ${isReply ? 'text-xs mt-3' : 'text-sm'} animate-fade-in group`}>
+                    <div className={`rounded-full flex items-center justify-center font-bold shrink-0 ${theme.accentBg} shadow-sm ${isReply ? 'w-6 h-6 text-[8px]' : 'w-8 h-8 text-[10px]'}`}>{c.user[0]}</div>
+                    <div className="flex-1">
+                        <div className="flex items-baseline justify-between mb-1">
+                            <div className="flex items-center gap-2">
+                                <span className={`font-bold ${theme.text}`}>{c.user}</span>
+                                <span className={`text-[8px] px-1.5 py-0.5 rounded bg-white/10 border border-white/5 ${theme.textMuted}`}>{c.location || 'Unknown'}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <span className={`text-[10px] ${theme.textMuted} opacity-60`}>{c.time}</span>
+                                {myCommentIds.includes(c.id) && (
+                                    <button onClick={() => handleDelete(c.id)} className="text-red-500 hover:text-red-400 p-1">
+                                        <Icon path={Icons.Trash} size={12} />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                        <p className={`${theme.textMuted} leading-relaxed opacity-90`}>{c.text}</p>
+                        
+                        {!isReply && (
+                            <div className="mt-1.5">
+                                <button 
+                                    onClick={() => setReplyTargetId(c.id)}
+                                    className={`flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${theme.textMuted} hover:${theme.text} transition-colors py-1 px-2 -ml-2 rounded-md hover:bg-white/5`}
+                                >
+                                    <Icon path={Icons.Reply} size={12} /> Reply
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className={`w-full flex flex-col ${theme.text}`}>
+                    {/* Buttons Row */}
+                    <div className="flex items-center justify-between mb-6 flex-shrink-0">
+                        <div className="flex gap-6">
+                            <button onClick={handleLike} className={`flex items-center gap-2 group transition-all ${liked ? 'text-red-500' : theme.textMuted} hover:text-red-500`}>
+                                <div className={`p-2 rounded-full ${liked ? 'bg-red-500/10' : 'bg-transparent group-hover:bg-white/5'} transition-colors`}>
+                                    <Icon path={Icons.Heart} className={liked ? "fill-current" : ""} size={22}/>
+                                </div>
+                                <span className="text-sm font-semibold">{likesCount}</span>
+                            </button>
+                            <button className={`flex items-center gap-2 group transition-all ${theme.textMuted} hover:text-blue-400`}>
+                                <div className="p-2 rounded-full bg-transparent group-hover:bg-white/5 transition-colors">
+                                    <Icon path={Icons.MessageCircle} size={22}/>
+                                </div>
+                                <span className="text-sm font-semibold">{comments.length}</span>
+                            </button>
+                        </div>
+                        
+                        <button 
+                            onClick={handleDownload} 
+                            className={`flex items-center gap-2 pl-4 pr-5 py-2.5 rounded-full ${theme.glass} border ${theme.border} hover:bg-white/10 active:scale-95 transition-all group shadow-sm`}
+                        >
+                            <Icon path={Icons.Download} size={16} className={`${theme.textMuted} group-hover:${theme.text} transition-colors`} />
+                            <div className="flex flex-col items-start leading-tight">
+                                <span className={`text-[10px] font-bold uppercase tracking-[0.1em] ${theme.text}`}>下载原图</span>
+                                {photo.size && <span className={`text-[8px] font-mono opacity-60 ${theme.textMuted}`}>{photo.size}</span>}
+                            </div>
+                        </button>
+                    </div>
+
+                    {/* Header Info */}
+                    <div className={`space-y-4 mb-4 pb-6 border-b ${theme.border} flex-shrink-0`}>
+                         <div>
+                            <h3 className={`text-2xl md:text-4xl font-bold mb-3 ${theme.fontTitle} ${theme.text} leading-tight`}>{photo.title}</h3>
+                            {photo.description && (
+                                <p className={`text-sm md:text-base leading-relaxed mb-4 italic opacity-80 ${theme.text} font-serif`}>"{photo.description}"</p>
+                            )}
+                            
+                            {/* 🔥🔥 新增：EXIF 参数展示 🔥🔥 */}
+                            {photo.exif && (
+                                <div className={`flex items-center gap-2 mb-4 text-[11px] font-mono tracking-wide ${theme.text} opacity-60 border p-2 rounded border-current/20 w-fit`}>
+                                    <Icon path={Icons.Camera} size={14} />
+                                    <span>{photo.exif}</span>
+                                </div>
+                            )}
+
+                            <div className={`flex flex-wrap gap-6 text-[10px] md:text-xs font-bold tracking-widest uppercase ${theme.textMuted}`}>
+                                <span className="flex items-center gap-2"><Icon path={Icons.Map} size={14}/> {photo.location || "Unknown"}</span>
+                                <span className="flex items-center gap-2"><Icon path={Icons.Calendar} size={14}/> {photo.date}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Comments Area */}
+                    <div className={`${isMobile ? 'max-h-[30vh]' : 'flex-1'} overflow-y-auto min-h-[100px] space-y-6 pr-2 mb-6 scroll-area`}>
+                        {comments.length === 0 ? (
+                            <div className={`text-center py-8 ${theme.textMuted} text-xs italic opacity-60`}>No comments yet. Be the first to share your thoughts.</div>
+                        ) : (
+                            comments.map((c, i) => (
+                                <div key={i} className="animate-fade-in">
+                                    <CommentItem c={c} />
+                                    {c.replies && c.replies.length > 0 && (
+                                        <div className="ml-11 mt-2 space-y-3 pl-3 border-l border-white/10">
+                                            {c.replies.map((r, ri) => <CommentItem key={ri} c={r} isReply={true} />)}
+                                        </div>
+                                    )}
+                                </div>
+                            ))
+                        )}
+                    </div>
+
+                    <div className="relative shrink-0 mt-auto pb-safe">
+                        {replyTargetId && (
+                            <div className={`flex justify-between items-center px-4 py-1.5 text-xs ${theme.textMuted} bg-white/5 rounded-t-lg mx-2 border-t border-x border-white/5`}>
+                                <span>Replying to comment...</span>
+                                <button onClick={() => setReplyTargetId(null)}><Icon path={Icons.X} size={12}/></button>
+                            </div>
+                        )}
+                        <input
+                            type="text"
+                            value={inputValue}
+                            onChange={e => setInputValue(e.target.value)}
+                            onKeyDown={e => e.key === 'Enter' && handleSend()}
+                            placeholder={replyTargetId ? "Write a reply..." : "Add a comment..."}
+                            className={`w-full ${theme.glass} border ${theme.border} rounded-full pl-5 pr-12 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-all placeholder:${theme.textMuted} ${theme.text} shadow-inner bg-black/20`}
+                        />
+                        <button 
+                            onClick={handleSend} 
+                            className={`absolute right-2 top-2 p-2 rounded-full ${theme.highlight} hover:bg-white/10 active:scale-90 transition-all ${replyTargetId ? 'top-9' : 'top-2'}`}
+                        >
+                            <Icon path={Icons.Send} size={16} />
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- NEW: Universal Interaction Mobile Lightbox (Fixed Logic) ---
+        const MobileLightbox = ({ photo, theme, onClose, onNext, onPrev, direction }) => {
+            const [isImmersive, setIsImmersive] = useState(false);
+            const SWIPE_THRESHOLD = 50; 
+            const isDraggingRef = useRef(false); 
+            
+            // Reset immersive state when photo changes
+            useEffect(() => {
+                setIsImmersive(false);
+            }, [photo.url]);
+            
+            const variants = {
+                enter: (dir) => ({ x: dir > 0 ? '100%' : '-100%', opacity: 1 }),
+                center: { zIndex: 1, x: 0, opacity: 1 },
+                exit: (dir) => ({ zIndex: 0, x: dir < 0 ? '100%' : '-100%', opacity: 1 })
+            };
+
+            const handleImageDragEnd = (e, info) => {
+                const { offset } = info;
+                // 🔥 移除所有垂直方向的判定逻辑，只保留左右滑动翻页
+                if (Math.abs(offset.x) > Math.abs(offset.y) && Math.abs(offset.x) > SWIPE_THRESHOLD) {
+                    if (offset.x > 0) onPrev();
+                    else onNext();
+                }
+                setTimeout(() => { isDraggingRef.current = false; }, 100);
+            };
+
+            // 🔥 Use Thumbnail for display
+            const displaySrc = photo.thumbnail || photo.url;
+
+            return (
+                <motion.div 
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-[60] bg-black flex flex-col h-[100dvh]"
+                >
+                    {/* Top Bar (Auto Hide) */}
+                    <motion.div 
+                        initial={{ y: 0 }}
+                        animate={{ y: isImmersive ? -100 : 0 }}
+                        transition={{ duration: 0.3 }}
+                        className="flex justify-between items-center px-4 py-4 z-50 absolute top-0 left-0 right-0 bg-gradient-to-b from-black/60 to-transparent pointer-events-none"
+                    >
+                        <button 
+                            onClick={onClose} 
+                            className="p-2 bg-black/20 backdrop-blur-sm rounded-full text-white border border-white/10 active:scale-95 transition-transform pointer-events-auto"
+                        >
+                            <Icon path={Icons.X} size={20} />
+                        </button>
+                        <div className="text-white/80 text-xs font-mono tracking-widest">{photo.date}</div>
+                    </motion.div>
+
+                    {/* Image Area - Flexible Height */}
+                    <motion.div 
+                        className="absolute top-0 left-0 w-full"
+                        animate={{ 
+                            height: isImmersive ? '100%' : '60%', 
+                            bottom: isImmersive ? 0 : '40%' 
+                        }}
+                        transition={{ duration: 0.3, ease: "easeInOut" }}
+                    >
+                        <AnimatePresence initial={false} custom={direction} mode="popLayout">
+                            <motion.div
+                                key={photo.url}
+                                custom={direction}
+                                variants={variants}
+                                initial="enter"
+                                animate="center"
+                                exit="exit"
+                                transition={{
+                                    x: { type: "spring", stiffness: 300, damping: 30 },
+                                    opacity: { duration: 0.2 }
+                                }}
+                                className="absolute inset-0 w-full h-full flex items-center justify-center"
+                                // 🔥 Drag constraint: only x allowed now
+                                drag="x"
+                                dragDirectionLock
+                                dragConstraints={{ left: 0, right: 0 }}
+                                dragElastic={0.2}
+                                onDragStart={() => { isDraggingRef.current = true; }}
+                                onDragEnd={handleImageDragEnd}
+                                onTap={() => {
+                                    if (!isDraggingRef.current) {
+                                        setIsImmersive(!isImmersive);
+                                    }
+                                }}
+                            >
+                                <img 
+                                    src={displaySrc}
+                                    className="w-full h-full object-contain pointer-events-none" 
+                                    alt={photo.title}
+                                />
+                            </motion.div>
+                        </AnimatePresence>
+                    </motion.div>
+
+                    {/* Text Panel (Bottom Sheet) */}
+                    <motion.div 
+                        className="absolute bottom-0 left-0 w-full bg-[#1a1a1d] border-t border-white/10 rounded-t-2xl shadow-[0_-10px_40px_rgba(0,0,0,0.5)] z-20 flex flex-col"
+                        animate={{ 
+                            y: isImmersive ? '100%' : '0%', 
+                            height: '45%' 
+                        }}
+                        transition={{ duration: 0.3, ease: "easeInOut" }}
+                        // 🔥 移除了 drag="y"，防止上下滑动误触发，现在只能看评论
+                    >
+                        {/* Drag Handle Visual Only */}
+                        <div className="w-full flex justify-center pt-3 pb-1 opacity-50">
+                            <div className="w-12 h-1 bg-white/20 rounded-full" />
+                        </div>
+                        
+                        {/* Content */}
+                        <div className="px-6 pb-6 pt-2 h-full overflow-y-auto">
+                            <InteractionPanel photo={photo} theme={theme} isMobile={true} />
+                        </div>
+                    </motion.div>
+                </motion.div>
+            );
+        };
+
+        // --- Desktop Lightbox ---
+        const DesktopLightbox = ({ photo, theme, onClose, onNext, onPrev }) => {
+            const displaySrc = photo.thumbnail || photo.url;
+            return (
+                <motion.div 
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="fixed inset-0 z-[60] flex items-center justify-center bg-black/95 backdrop-blur-sm p-8"
+                    onClick={onClose}
+                >
+                    <div 
+                        className={`relative w-full h-full max-w-[1400px] flex flex-row overflow-hidden rounded-xl shadow-2xl ${theme.glassPanel} bg-[#1a1a1d]`}
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="flex-1 relative flex items-center justify-center bg-black h-full select-none">
+                            <AnimatePresence mode="wait">
+                                <motion.img 
+                                    key={photo.url}
+                                    initial={{ opacity: 0, scale: 0.98 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    exit={{ opacity: 0, scale: 0.98 }}
+                                    transition={{ duration: 0.2, ease: "easeOut" }}
+                                    src={displaySrc} 
+                                    className="max-w-full max-h-full object-contain"
+                                    alt={photo.title}
+                                />
+                            </AnimatePresence>
+
+                            <button onClick={(e) => { e.stopPropagation(); onPrev(); }} className="absolute left-4 p-3 rounded-full bg-black/20 hover:bg-white/20 text-white transition-all"><Icon path={Icons.ChevronLeft} size={24}/></button>
+                            <button onClick={(e) => { e.stopPropagation(); onNext(); }} className="absolute right-4 p-3 rounded-full bg-black/20 hover:bg-white/20 text-white transition-all"><Icon path={Icons.ChevronRight} size={24}/></button>
+                            <button onClick={onClose} className="absolute top-6 right-6 p-2 rounded-full bg-black/20 hover:bg-black/40 text-white transition-colors"><Icon path={Icons.X} size={24} /></button>
+                        </div>
+
+                        <div className={`w-[400px] border-l ${theme.border} flex flex-col h-full bg-[#1a1a1d]`}>
+                            <div className="p-6 h-full overflow-y-auto scroll-area flex flex-col">
+                                <InteractionPanel photo={photo} theme={theme} />
+                            </div>
+                        </div>
+                    </div>
+                </motion.div>
+            );
+        };
+
+        // --- Main App ---
+        function App() {
+            const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+            const [sidebarOpen, setSidebarOpen] = useState(false);
+            const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
+            
+            const [photos, setPhotos] = useState([]);
+            const [filteredPhotos, setFilteredPhotos] = useState([]);
+            const [currentTheme, setCurrentTheme] = useState('dark');
+            const [activeFilter, setActiveFilter] = useState({ type: 'all', value: '全部' });
+            const [searchTerm, setSearchTerm] = useState("");
+            const [groupsOpen, setGroupsOpen] = useState({ tags: false, locations: false, dates: false });
+            
+            const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(null);
+            const [currentPage, setCurrentPage] = useState(1);
+            const [toast, setToast] = useState(null);
+            const [slideDirection, setSlideDirection] = useState(0); 
+
+            const theme = THEMES[currentTheme];
+            const PHOTOS_PER_PAGE = 12;
+            
+            const mainRef = useRef(null); 
+
+            useEffect(() => {
+                const handleResize = () => {
+                    const mobile = window.innerWidth < 768;
+                    setIsMobile(mobile);
+                    if (!mobile) setSidebarOpen(false);
+                };
+                window.addEventListener('resize', handleResize);
+                return () => window.removeEventListener('resize', handleResize);
+            }, []);
+            
+            useEffect(() => {
+                if (mainRef.current) {
+                    mainRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            }, [currentPage]);
+
+            useEffect(() => {
+                const loadData = () => {
+                    fetch('./data.json?t=' + Date.now()).then(res => res.json()).then(data => {
+                        setPhotos(prev => JSON.stringify(prev) !== JSON.stringify(data) ? data : prev);
+                    }).catch(() => {});
+                };
+                loadData();
+                const interval = setInterval(loadData, 5000);
+                return () => clearInterval(interval);
+            }, []);
+
+            const filters = useMemo(() => ({
+                tags: ["全部", ...new Set(photos.flatMap(p => p.tags || []))],
+                locations: ["全部", ...new Set(photos.map(p => p.location).filter(Boolean))],
+                dates: ["全部", ...Array.from(new Set(photos.map(p => p.date).filter(Boolean))).sort().reverse()]
+            }), [photos]);
+
+            useEffect(() => {
+                let res = photos;
+                if (activeFilter.value !== '全部') {
+                    if (activeFilter.type === 'tag') res = res.filter(p => p.tags && p.tags.includes(activeFilter.value));
+                    else if (activeFilter.type === 'location') res = res.filter(p => p.location === activeFilter.value);
+                    else if (activeFilter.type === 'date') res = res.filter(p => p.date === activeFilter.value);
+                }
+                if (searchTerm) {
+                    const lower = searchTerm.toLowerCase();
+                    res = res.filter(p => p.title.toLowerCase().includes(lower) || p.location?.toLowerCase().includes(lower) || (p.tags && p.tags.some(t => t.includes(lower))));
+                }
+                setFilteredPhotos(res);
+                setCurrentPage(1);
+            }, [photos, activeFilter, searchTerm]);
+
+            const totalPages = Math.ceil(filteredPhotos.length / PHOTOS_PER_PAGE);
+            const paginatedPhotos = filteredPhotos.slice((currentPage - 1) * PHOTOS_PER_PAGE, currentPage * PHOTOS_PER_PAGE);
+            
+            const toggleTheme = () => {
+                const keys = Object.keys(THEMES);
+                setCurrentTheme(keys[(keys.indexOf(currentTheme) + 1) % keys.length]);
+            };
+
+            const handleSidebarSelect = (type, val) => {
+                setActiveFilter({type, value: val});
+                if (isMobile) setSidebarOpen(false);
+            };
+
+            const showToast = (msg, type = 'normal') => {
+                setToast({ message: msg, type: type });
+                setTimeout(() => setToast(null), type === 'gian' ? 3000 : 2000);
+            };
+
+            const openLightbox = (photo) => {
+                const index = filteredPhotos.findIndex(p => p.url === photo.url);
+                setSlideDirection(0); 
+                setSelectedPhotoIndex(index);
+            };
+
+            const closeLightbox = () => setSelectedPhotoIndex(null);
+
+            const nextPhoto = useCallback(() => {
+                if (selectedPhotoIndex === null) return;
+                setSlideDirection(1); 
+                if (selectedPhotoIndex < filteredPhotos.length - 1) {
+                    const newIndex = selectedPhotoIndex + 1;
+                    setSelectedPhotoIndex(newIndex);
+                    const newPage = Math.floor(newIndex / PHOTOS_PER_PAGE) + 1;
+                    if (newPage !== currentPage) setCurrentPage(newPage);
+                } else {
+                    showToast("没有了 再翻揍扁你！", "gian");
+                }
+            }, [selectedPhotoIndex, filteredPhotos.length, currentPage]);
+
+            const prevPhoto = useCallback(() => {
+                if (selectedPhotoIndex === null) return;
+                setSlideDirection(-1); 
+                if (selectedPhotoIndex > 0) {
+                    const newIndex = selectedPhotoIndex - 1;
+                    setSelectedPhotoIndex(newIndex);
+                    const newPage = Math.floor(newIndex / PHOTOS_PER_PAGE) + 1;
+                    if (newPage !== currentPage) setCurrentPage(newPage);
+                } else {
+                    showToast("前面没有了 小心我揍你！", "gian");
+                }
+            }, [selectedPhotoIndex, currentPage]);
+
+            useEffect(() => {
+                const handleKeyDown = (e) => {
+                    if (selectedPhotoIndex === null) return;
+                    if (e.key === 'ArrowRight') nextPhoto();
+                    if (e.key === 'ArrowLeft') prevPhoto();
+                    if (e.key === 'Escape') closeLightbox();
+                };
+                window.addEventListener('keydown', handleKeyDown);
+                return () => window.removeEventListener('keydown', handleKeyDown);
+            }, [selectedPhotoIndex, nextPhoto, prevPhoto]);
+
+            const currentPhoto = selectedPhotoIndex !== null ? filteredPhotos[selectedPhotoIndex] : null;
+
+            return (
+                <div className={`flex h-screen w-full overflow-hidden transition-colors duration-300 ${theme.bg} ${theme.text}`}>
+                    
+                    <AnimatePresence>
+                        {toast && (
+                            <motion.div
+                                initial={toast.type === 'gian' ? { opacity: 0, scale: 0.5, rotate: -10 } : { opacity: 0, y: 20 }}
+                                animate={toast.type === 'gian' ? { opacity: 1, scale: 1, rotate: 0, x: "-50%", y: "-50%" } : { opacity: 1, y: 0, x: "-50%" }}
+                                exit={toast.type === 'gian' ? { opacity: 0, scale: 0.5 } : { opacity: 0, y: 20 }}
+                                className={`fixed z-[80] ${toast.type === 'gian' ? 'top-1/2 left-1/2' : 'bottom-12 left-1/2'}`}
+                            >
+                                {toast.type === 'gian' ? (
+                                    <div className="bg-white p-6 rounded-3xl shadow-2xl border-4 border-orange-500 flex flex-col items-center text-center relative overflow-hidden min-w-[280px] animate-angry">
+                                        <div className="w-32 h-32 bg-orange-100 rounded-full flex items-center justify-center mb-4 relative overflow-hidden border-2 border-orange-200">
+                                            <img 
+                                                src="https://i.ecywang.com/upload/1/img1.baidu.com/it/u=83487004,170502941&fm=253&fmt=auto&app=120&f=JPEG?w=750&h=422" 
+                                                className="absolute inset-0 w-full h-full object-cover"
+                                                alt="Gian"
+                                            />
+                                        </div>
+                                        <h3 className="text-xl font-bold text-red-600 mb-2 font-rounded">胖虎</h3>
+                                        <p className="text-gray-800 font-bold text-lg">{toast.message}</p>
+                                    </div>
+                                ) : (
+                                    <div className="bg-black/80 text-white px-6 py-2 rounded-full text-sm backdrop-blur-md border border-white/10 shadow-lg">
+                                        {toast.message}
+                                    </div>
+                                )}
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+
+                    {/* --- Mobile Header --- */}
+                    <div className={`md:hidden fixed top-0 left-0 right-0 h-16 z-30 flex items-center justify-between px-4 shadow-md ${theme.mobileHeader}`}>
+                        <button onClick={() => setSidebarOpen(true)} className={`p-2.5 rounded-lg border ${theme.border} bg-white/10 active:scale-95 transition-transform`}>
+                            <Icon path={Icons.Menu} size={28} />
+                        </button>
+                        <span className={`${theme.fontTitle} text-lg font-bold ${theme.logoColor}`}>PeterYan</span>
+                         <button onClick={toggleTheme} className={`p-2 rounded-full ${theme.glass}`}>
+                            <Icon path={Icons.Grid} size={20} />
+                        </button>
+                    </div>
+
+                    {/* --- Mobile Backdrop --- */}
+                    <AnimatePresence>
+                        {isMobile && sidebarOpen && (
+                            <motion.div 
+                                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                                className="fixed inset-0 bg-black/60 z-40 md:hidden"
+                                onClick={() => setSidebarOpen(false)}
+                            />
+                        )}
+                    </AnimatePresence>
+
+                    {/* --- Mobile Sidebar --- */}
+                    <aside 
+                        className={`md:hidden fixed top-0 bottom-0 left-0 w-72 z-50 flex flex-col border-r ${theme.border} ${theme.glass} mobile-sidebar shadow-2xl`}
+                        style={{ transform: sidebarOpen ? 'translateX(0)' : 'translateX(-100%)' }}
+                    >
+                        <div className={`h-24 flex flex-col justify-center px-6 border-b ${theme.border} shrink-0`}>
+                            <h1 className={`${theme.fontTitle || 'font-logo'} text-xl ${theme.id === 'doraemon' ? 'tracking-normal font-bold' : 'tracking-wider'} ${theme.logoColor} whitespace-nowrap`}>PeterYan</h1>
+                            <p className={`text-[10px] tracking-[0.3em] uppercase mt-1 ${theme.textMuted} whitespace-nowrap`}>Photography</p>
+                        </div>
+                        <div className="flex-1 overflow-y-auto scroll-area py-6">
+                            <div className="px-6 mb-8 space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <span className={`text-xs font-bold uppercase tracking-wider ${theme.textMuted}`}>Theme</span>
+                                    <button onClick={toggleTheme} className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border ${theme.border} hover:bg-white/5 transition-all`}>
+                                        <Icon path={Icons.Palette} size={12} className={theme.highlight} />
+                                        {theme.name}
+                                    </button>
+                                </div>
+                                <div className="relative group">
+                                    <Icon path={Icons.Search} className={`absolute left-3 top-2.5 ${theme.textMuted}`} size={14} />
+                                    <input type="text" placeholder="SEARCH..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className={`w-full bg-transparent border ${theme.border} rounded-md pl-9 pr-4 py-2 text-xs focus:outline-none focus:border-current transition-all placeholder:text-gray-600 tracking-wider`} />
+                                </div>
+                            </div>
+                            <SidebarGroup theme={theme} title="Categories" icon={Icons.Tag} items={filters.tags} activeItem={activeFilter.type === 'tag' ? activeFilter.value : null} onItemClick={(val) => handleSidebarSelect('tag', val)} isOpen={groupsOpen.tags} toggleOpen={() => setGroupsOpen({...groupsOpen, tags: !groupsOpen.tags})} />
+                            <SidebarGroup theme={theme} title="Locations" icon={Icons.Map} items={filters.locations} activeItem={activeFilter.type === 'location' ? activeFilter.value : null} onItemClick={(val) => handleSidebarSelect('location', val)} isOpen={groupsOpen.locations} toggleOpen={() => setGroupsOpen({...groupsOpen, locations: !groupsOpen.locations})} />
+                            <SidebarGroup theme={theme} title="Timeline" icon={Icons.Calendar} items={filters.dates} activeItem={activeFilter.type === 'date' ? activeFilter.value : null} onItemClick={(val) => handleSidebarSelect('date', val)} isOpen={groupsOpen.dates} toggleOpen={() => setGroupsOpen({...groupsOpen, dates: !groupsOpen.dates})} />
+                        </div>
+                    </aside>
+
+                    {/* --- Desktop Sidebar --- */}
+                    <aside 
+                        className={`hidden md:flex flex-col z-50 border-r ${theme.border} ${theme.desktopGlass} relative h-full flex-shrink-0 desktop-sidebar-container`}
+                        style={{ width: desktopSidebarCollapsed ? '80px' : '280px' }}
+                    >
+                         <div className={`h-24 flex flex-col justify-center px-6 border-b ${theme.border} relative shrink-0 overflow-hidden`}>
+                            {!desktopSidebarCollapsed ? (
+                                <motion.div initial={{opacity:0}} animate={{opacity:1}}>
+                                    <h1 className={`${theme.fontTitle || 'font-logo'} text-xl ${theme.id === 'doraemon' ? 'tracking-normal font-bold' : 'tracking-wider'} ${theme.logoColor} whitespace-nowrap`}>PeterYan</h1>
+                                    <p className={`text-[10px] tracking-[0.3em] uppercase mt-1 ${theme.textMuted} whitespace-nowrap`}>Photography</p>
+                                </motion.div>
+                            ) : (
+                                <span className={`text-2xl font-logo text-center ${theme.logoColor}`}>P</span>
+                            )}
+                            <button onClick={() => setDesktopSidebarCollapsed(!desktopSidebarCollapsed)} className={`absolute right-0 top-0 h-full w-12 flex items-center justify-center ${theme.textMuted} hover:${theme.text}`}>
+                                <Icon path={Icons.Menu} size={24} />
+                            </button>
+                        </div>
+
+                        {!desktopSidebarCollapsed && (
+                            <div className="flex-1 overflow-y-auto scroll-area py-6">
+                                <div className="px-6 mb-8 space-y-4">
+                                    <div className="flex items-center justify-between">
+                                        <span className={`text-xs font-bold uppercase tracking-wider ${theme.textMuted}`}>Theme</span>
+                                        <button onClick={toggleTheme} className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border ${theme.border} hover:bg-white/5 transition-all`}>
+                                            <Icon path={Icons.Palette} size={12} className={theme.highlight} />
+                                            {theme.name}
+                                        </button>
+                                    </div>
+                                    <div className="relative group">
+                                        <Icon path={Icons.Search} className={`absolute left-3 top-2.5 ${theme.textMuted}`} size={14} />
+                                        <input type="text" placeholder="SEARCH..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className={`w-full bg-transparent border ${theme.border} rounded-md pl-9 pr-4 py-2 text-xs focus:outline-none focus:border-current transition-all placeholder:text-gray-600 tracking-wider ${theme.text}`} />
+                                    </div>
+                                </div>
+                                <SidebarGroup theme={theme} title="Categories" icon={Icons.Tag} items={filters.tags} activeItem={activeFilter.type === 'tag' ? activeFilter.value : null} onItemClick={(val) => handleSidebarSelect('tag', val)} isOpen={groupsOpen.tags} toggleOpen={() => setGroupsOpen({...groupsOpen, tags: !groupsOpen.tags})} />
+                                <SidebarGroup theme={theme} title="Locations" icon={Icons.Map} items={filters.locations} activeItem={activeFilter.type === 'location' ? activeFilter.value : null} onItemClick={(val) => handleSidebarSelect('location', val)} isOpen={groupsOpen.locations} toggleOpen={() => setGroupsOpen({...groupsOpen, locations: !groupsOpen.locations})} />
+                                <SidebarGroup theme={theme} title="Timeline" icon={Icons.Calendar} items={filters.dates} activeItem={activeFilter.type === 'date' ? activeFilter.value : null} onItemClick={(val) => handleSidebarSelect('date', val)} isOpen={groupsOpen.dates} toggleOpen={() => setGroupsOpen({...groupsOpen, dates: !groupsOpen.dates})} />
+                            </div>
+                        )}
+                        {!desktopSidebarCollapsed && (
+                            <div className={`p-6 border-t ${theme.border} text-center flex flex-col items-center shrink-0`}>
+                                {theme.id === 'doraemon' && <div className="mb-4 animate-bounce"><DoraemonBell /></div>}
+                                <div className={`flex items-center justify-center gap-2 text-[9px] uppercase tracking-wider ${theme.textMuted}`}>
+                                    {theme.id === 'gemini' ? (
+                                        <span className="flex items-center gap-2 gemini-text-gradient font-bold tracking-[0.2em]"><Icon path={Icons.Sparkles} size={12}/> Peter × Gemini <Icon path={Icons.Sparkles} size={12}/></span>
+                                    ) : (
+                                        <>
+                                        <span className={theme.fontTitle}>Peter</span>×<span>Gemini</span>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </aside>
+
+                    {/* --- Main Content --- */}
+                    <main ref={mainRef} className={`flex-1 h-full overflow-y-auto scroll-area relative pt-16 md:pt-0`}>
+                        <div className={`sticky top-0 z-10 px-6 md:px-8 py-4 md:py-6 flex items-end justify-between border-b ${theme.border} ${theme.glass} ${theme.desktopGlass}`}>
+                            <div>
+                                <h2 className={`text-2xl md:text-3xl font-bold ${theme.fontTitle || 'font-serif'} ${theme.text} truncate`}>
+                                    {activeFilter.value === '全部' ? 'Portfolio' : activeFilter.value}
+                                </h2>
+                                <p className={`text-[10px] md:text-xs ${theme.textMuted} mt-1 tracking-widest uppercase`}>
+                                    {filteredPhotos.length} Items • Page {currentPage}/{totalPages}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="p-4 md:p-8 pb-24">
+                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6 md:gap-8">
+                                <AnimatePresence mode="popLayout">
+                                    {paginatedPhotos.map((photo) => (
+                                        <PhotoCard key={photo.url} photo={photo} theme={theme} onClick={openLightbox} />
+                                    ))}
+                                </AnimatePresence>
+                            </div>
+                            
+                            {paginatedPhotos.length === 0 && (
+                                <div className={`py-20 text-center ${theme.textMuted}`}>No photos found.</div>
+                            )}
+                        </div>
+                        
+                        {totalPages > 1 && (
+                            <div className="flex justify-center items-center gap-6 py-8 border-t border-white/5 mb-10">
+                                <button onClick={() => setCurrentPage(p => Math.max(p - 1, 1))} disabled={currentPage === 1} className={`p-2 rounded-full ${currentPage === 1 ? 'opacity-30' : 'hover:bg-white/10'}`}><Icon path={Icons.ChevronLeft} size={20} /></button>
+                                <span className="text-sm">Page {currentPage}</span>
+                                <button onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))} disabled={currentPage === totalPages} className={`p-2 rounded-full ${currentPage === totalPages ? 'opacity-30' : 'hover:bg-white/10'}`}><Icon path={Icons.ChevronRight} size={20} /></button>
+                            </div>
+                        )}
+                    </main>
+
+                    {/* --- Lightbox --- */}
+                    <AnimatePresence>
+                        {currentPhoto && (
+                            isMobile ? (
+                                <MobileLightbox 
+                                    photo={currentPhoto} 
+                                    theme={theme} 
+                                    onClose={closeLightbox} 
+                                    onNext={nextPhoto} 
+                                    onPrev={prevPhoto}
+                                    direction={slideDirection}
+                                />
+                            ) : (
+                                <DesktopLightbox 
+                                    photo={currentPhoto} 
+                                    theme={theme} 
+                                    onClose={closeLightbox} 
+                                    onNext={nextPhoto} 
+                                    onPrev={prevPhoto} 
+                                />
+                            )
+                        )}
+                    </AnimatePresence>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
